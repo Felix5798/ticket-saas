@@ -1,0 +1,20 @@
+:root {
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  line-height: 1.5;
+  color: #1f2a37;
+  background: #f3f5f8;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  background: linear-gradient(180deg, #eef2f7 0%, #f7f8fa 40%, #f3f5f8 100%);
+}
+
+#app {
+  min-height: 100vh;
+}
