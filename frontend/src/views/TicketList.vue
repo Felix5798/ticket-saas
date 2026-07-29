@@ -145,7 +145,7 @@
             >
               发起审批
             </el-button>
-            <template v-if="row.ticketStatus === '审批中' && isMain">
+            <template v-if="row.ticketStatus === '审批中' && row.canApprove">
               <el-button
                 type="success"
                 link
@@ -202,7 +202,7 @@
             <span v-if="row.ticketStatus === '操作中' && row.ticketType === '打款'" class="done-text">待财务打款</span>
             <span v-if="row.ticketStatus === '操作中' && row.ticketType === '补发'" class="done-text">待物流发货</span>
             <span v-if="row.ticketStatus === '操作完毕'" class="done-text">已完结</span>
-            <span v-if="row.ticketStatus === '审批中' && !isMain" class="done-text">待主账号审批</span>
+            <span v-if="row.ticketStatus === '审批中' && !row.canApprove" class="done-text">待主账号审批</span>
           </div>
         </template>
       </el-table-column>
@@ -264,7 +264,6 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '../api/http'
-import { getUser } from '../api/auth'
 
 const router = useRouter()
 
@@ -299,8 +298,6 @@ const query = reactive({
   platformName: '',
   shopKeyword: '',
 })
-
-const isMain = computed(() => getUser()?.accountType === 'MAIN')
 
 async function openTimeline(row) {
   timelineTitle.value = `审批流程 · ${row.ticketNo || row.ticketId}`

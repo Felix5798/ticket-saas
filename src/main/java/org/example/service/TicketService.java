@@ -72,6 +72,7 @@ public class TicketService {
     private final TicketApprovalLogRepository approvalLogRepository;
     private final FinanceService financeService;
     private final LogisticsService logisticsService;
+    private final ApprovalSettingsService approvalSettingsService;
 
     public TicketService(TicketRepository ticketRepository,
                          OrderRepository orderRepository,
@@ -79,7 +80,8 @@ public class TicketService {
                          TicketItemRepository ticketItemRepository,
                          TicketApprovalLogRepository approvalLogRepository,
                          FinanceService financeService,
-                         LogisticsService logisticsService) {
+                         LogisticsService logisticsService,
+                         ApprovalSettingsService approvalSettingsService) {
         this.ticketRepository = ticketRepository;
         this.orderRepository = orderRepository;
         this.orderItemRepository = orderItemRepository;
@@ -87,6 +89,7 @@ public class TicketService {
         this.approvalLogRepository = approvalLogRepository;
         this.financeService = financeService;
         this.logisticsService = logisticsService;
+        this.approvalSettingsService = approvalSettingsService;
     }
 
     @Transactional(readOnly = true)
@@ -106,12 +109,15 @@ public class TicketService {
             ticketIds.add(entity.getTicketId());
         }
         Map<Long, List<TicketItemVO>> itemsMap = loadTicketItemsMap(ticketIds);
+        org.example.entity.TenantApprovalSettingsEntity settings =
+                approvalSettingsService.getSettingsForTenant(current.getTenantId());
 
         List<TicketVO> list = new ArrayList<TicketVO>();
         for (TicketEntity entity : result.getContent()) {
             TicketVO vo = toVO(entity);
             List<TicketItemVO> items = itemsMap.get(entity.getTicketId());
             attachItems(vo, items != null ? items : new ArrayList<TicketItemVO>());
+            fillCanApprove(vo, settings);
             list.add(vo);
         }
         return new PageResult<TicketVO>(list, result.getTotalElements(), safePage, safeSize);
@@ -386,9 +392,9 @@ public class TicketService {
 
     @Transactional
     public TicketVO approve(Long ticketId, TicketActionRequest request) {
-        requireMainAccount();
         TicketEntity ticket = getAccessibleTicket(ticketId);
         assertStatus(ticket, STATUS_APPROVING, "仅「审批中」工单可通过审批");
+        requireCanApprove(ticket);
         String from = ticket.getTicketStatus();
         ticket.setTicketStatus(STATUS_APPROVED);
         ticket.setApprovedAt(LocalDateTime.now());
@@ -400,9 +406,9 @@ public class TicketService {
 
     @Transactional
     public TicketVO reject(Long ticketId, TicketActionRequest request) {
-        requireMainAccount();
         TicketEntity ticket = getAccessibleTicket(ticketId);
         assertStatus(ticket, STATUS_APPROVING, "仅「审批中」工单可驳回");
+        requireCanApprove(ticket);
         String from = ticket.getTicketStatus();
         ticket.setTicketStatus(STATUS_CREATED);
         ticket.setApprovedAt(null);
@@ -545,10 +551,43 @@ public class TicketService {
         }
     }
 
-    private void requireMainAccount() {
-        if (!"MAIN".equals(UserContext.getCurrentUser().getAccountType())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "子账号不可以审批，仅主账号可审批");
+    private void requireCanApprove(TicketEntity ticket) {
+        BigDecimal skuAmount = sumTicketSkuAmount(ticket.getTicketId());
+        BigDecimal paymentAmount = ticket.getAmount() != null ? ticket.getAmount() : BigDecimal.ZERO;
+        org.example.entity.TenantApprovalSettingsEntity settings =
+                approvalSettingsService.getSettingsForTenant(ticket.getTenantId());
+        if (!approvalSettingsService.canCurrentUserApprove(
+                ticket.getTicketType(), skuAmount, paymentAmount, settings)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "当前账号无权审批该工单，请由主账号处理或检查金额阈值设置");
         }
+    }
+
+    private void fillCanApprove(TicketVO vo, org.example.entity.TenantApprovalSettingsEntity settings) {
+        if (!STATUS_APPROVING.equals(vo.getTicketStatus())) {
+            vo.setCanApprove(false);
+            return;
+        }
+        BigDecimal skuAmount = vo.getSkuAmount() != null ? vo.getSkuAmount() : BigDecimal.ZERO;
+        BigDecimal paymentAmount = vo.getAmount() != null ? vo.getAmount() : BigDecimal.ZERO;
+        vo.setCanApprove(approvalSettingsService.canCurrentUserApprove(
+                vo.getTicketType(), skuAmount, paymentAmount, settings));
+    }
+
+    private BigDecimal sumTicketSkuAmount(Long ticketId) {
+        List<TicketItemEntity> items = ticketItemRepository.findByTicketIdInOrderByTicketItemIdAsc(
+                Collections.singletonList(ticketId));
+        BigDecimal sum = BigDecimal.ZERO;
+        for (TicketItemEntity item : items) {
+            if (item.getAmount() != null) {
+                sum = sum.add(item.getAmount());
+            } else if (item.getUnitPrice() != null && item.getQuantity() != null) {
+                sum = sum.add(item.getUnitPrice()
+                        .multiply(BigDecimal.valueOf(item.getQuantity()))
+                        .setScale(2, RoundingMode.HALF_UP));
+            }
+        }
+        return sum;
     }
 
     private void appendRemark(TicketEntity ticket, TicketActionRequest request, String action) {

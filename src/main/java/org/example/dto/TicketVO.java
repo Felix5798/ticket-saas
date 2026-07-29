@@ -32,6 +32,8 @@ public class TicketVO {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private LocalDateTime approvedAt;
+    /** 当前登录用户是否可审批/驳回该工单（审批中时有意义） */
+    private boolean canApprove;
 
     public Long getTicketId() {
         return ticketId;
@@ -231,5 +233,13 @@ public class TicketVO {
 
     public void setApprovedAt(LocalDateTime approvedAt) {
         this.approvedAt = approvedAt;
+    }
+
+    public boolean isCanApprove() {
+        return canApprove;
+    }
+
+    public void setCanApprove(boolean canApprove) {
+        this.canApprove = canApprove;
     }
 }

@@ -46,12 +46,18 @@ import { clearAuth, getUser } from './api/auth'
 const route = useRoute()
 const router = useRouter()
 
-const menus = [
-  { path: '/orders', label: '订单' },
-  { path: '/tickets', label: '工单' },
-  { path: '/logistics', label: '物流' },
-  { path: '/finance', label: '财务' },
-]
+const menus = computed(() => {
+  const base = [
+    { path: '/orders', label: '订单' },
+    { path: '/tickets', label: '工单' },
+    { path: '/logistics', label: '物流' },
+    { path: '/finance', label: '财务' },
+  ]
+  if (user.value?.accountType === 'MAIN') {
+    base.push({ path: '/settings', label: '设置' })
+  }
+  return base
+})
 
 const user = ref(getUser())
 
@@ -59,7 +65,7 @@ const isLoginPage = computed(() => route.path === '/login')
 const accountName = computed(() => user.value?.displayName || user.value?.email || '-')
 const tenantName = computed(() => user.value?.tenantName || '-')
 const currentMenuLabel = computed(() => {
-  const hit = menus.find((m) => route.path === m.path || route.path.startsWith(m.path + '/'))
+  const hit = menus.value.find((m) => route.path === m.path || route.path.startsWith(m.path + '/'))
   return hit?.label || ''
 })
 

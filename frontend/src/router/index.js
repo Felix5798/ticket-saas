@@ -4,7 +4,8 @@ import TicketList from '../views/TicketList.vue'
 import Login from '../views/Login.vue'
 import FinanceList from '../views/FinanceList.vue'
 import LogisticsList from '../views/LogisticsList.vue'
-import { isLoggedIn } from '../api/auth'
+import Settings from '../views/Settings.vue'
+import { getUser, isLoggedIn } from '../api/auth'
 
 const routes = [
   { path: '/login', name: 'login', component: Login, meta: { public: true } },
@@ -13,6 +14,7 @@ const routes = [
   { path: '/tickets', name: 'tickets', component: TicketList },
   { path: '/logistics', name: 'logistics', component: LogisticsList },
   { path: '/finance', name: 'finance', component: FinanceList },
+  { path: '/settings', name: 'settings', component: Settings, meta: { mainOnly: true } },
 ]
 
 const router = createRouter({
@@ -29,6 +31,9 @@ router.beforeEach((to) => {
   }
   if (!isLoggedIn()) {
     return '/login'
+  }
+  if (to.meta.mainOnly && getUser()?.accountType !== 'MAIN') {
+    return '/orders'
   }
   return true
 })
