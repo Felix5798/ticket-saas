@@ -7,6 +7,15 @@ spring:
     username: ${MYSQL_USERNAME}
     password: ${MYSQL_PASSWORD}
     driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 30000
+      validation-timeout: 5000
+      idle-timeout: 600000
+      # 小于远端 MySQL wait_timeout，避免拿到已被服务端踢掉的连接
+      max-lifetime: 1800000
+      keepalive-time: 120000
   jpa:
     hibernate:
       ddl-auto: none

@@ -52,7 +52,14 @@
       </el-table-column>
       <el-table-column prop="ticketStatus" label="状态" width="100">
         <template #default="{ row }">
-          <el-tag :type="statusTag(row.ticketStatus)" size="small">{{ row.ticketStatus }}</el-tag>
+          <el-tag
+            class="status-link"
+            :type="statusTag(row.ticketStatus)"
+            size="small"
+            @click="openTimeline(row)"
+          >
+            {{ row.ticketStatus }}
+          </el-tag>
         </template>
       </el-table-column>
       <el-table-column prop="orderId" label="订单ID" width="110">
@@ -170,13 +177,25 @@
       />
     </div>
 
-    <el-drawer v-model="timelineVisible" :title="timelineTitle" size="420px" destroy-on-close>
+    <el-drawer v-model="timelineVisible" :title="timelineTitle" size="460px" destroy-on-close>
       <div v-loading="timelineLoading" class="timeline-wrap">
+        <div class="flow-title">流程进度</div>
+        <el-steps :active="flowActive" finish-status="success" align-center class="flow-steps">
+          <el-step
+            v-for="step in FLOW_STEPS"
+            :key="step"
+            :title="step"
+            :status="stepStatus(step)"
+          />
+        </el-steps>
+
+        <div class="flow-title history-title">操作时间线</div>
         <el-timeline v-if="timelineLogs.length">
           <el-timeline-item
             v-for="item in timelineLogs"
             :key="item.logId"
             :timestamp="formatTime(item.createdAt)"
+            :type="timelineItemType(item.action)"
             placement="top"
           >
             <div class="tl-action">{{ item.action }}</div>
@@ -213,6 +232,14 @@ const timelineVisible = ref(false)
 const timelineLoading = ref(false)
 const timelineLogs = ref([])
 const timelineTitle = ref('审批时间线')
+const timelineCurrentStatus = ref('')
+
+const FLOW_STEPS = ['已创建', '审批中', '审批完毕', '操作中', '操作完毕']
+
+const flowActive = computed(() => {
+  const idx = FLOW_STEPS.indexOf(timelineCurrentStatus.value)
+  return idx < 0 ? 0 : idx
+})
 
 const orderDetailMap = reactive({})
 const detailLoadingMap = reactive({})
@@ -229,7 +256,8 @@ const query = reactive({
 const isMain = computed(() => getUser()?.accountType === 'MAIN')
 
 async function openTimeline(row) {
-  timelineTitle.value = `审批时间线 · ${row.ticketNo || row.ticketId}`
+  timelineTitle.value = `审批流程 · ${row.ticketNo || row.ticketId}`
+  timelineCurrentStatus.value = row.ticketStatus || ''
   timelineVisible.value = true
   timelineLoading.value = true
   timelineLogs.value = []
@@ -241,6 +269,23 @@ async function openTimeline(row) {
   } finally {
     timelineLoading.value = false
   }
+}
+
+function stepStatus(step) {
+  const current = timelineCurrentStatus.value
+  const currentIdx = FLOW_STEPS.indexOf(current)
+  const stepIdx = FLOW_STEPS.indexOf(step)
+  if (currentIdx < 0) return 'wait'
+  if (stepIdx < currentIdx) return 'success'
+  if (stepIdx === currentIdx) return current === '操作完毕' ? 'success' : 'process'
+  return 'wait'
+}
+
+function timelineItemType(action) {
+  if (action === '审批通过' || action === '操作完毕') return 'success'
+  if (action === '审批驳回') return 'danger'
+  if (action === '发起审批' || action === '开始操作') return 'warning'
+  return 'primary'
 }
 
 async function fetchTickets() {
@@ -410,6 +455,30 @@ onMounted(fetchTickets)
 .timeline-wrap {
   min-height: 160px;
   padding: 0 8px;
+}
+
+.flow-title {
+  margin-bottom: 12px;
+  font-size: 14px;
+  font-weight: 650;
+  color: #111827;
+}
+
+.history-title {
+  margin-top: 28px;
+}
+
+.flow-steps {
+  margin-bottom: 8px;
+}
+
+.flow-steps :deep(.el-step__title) {
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.status-link {
+  cursor: pointer;
 }
 
 .tl-action {
