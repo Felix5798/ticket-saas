@@ -3,7 +3,7 @@
     <div class="page-header">
       <div>
         <h1>工单列表</h1>
-        <p>主账号可看本租户全部工单并审批；子账号仅看自己的工单且不可审批</p>
+        <p>瑕疵：审批后自行操作；打款联财务；补发联物流</p>
       </div>
     </div>
 
@@ -164,7 +164,7 @@
               </el-button>
             </template>
             <el-button
-              v-if="row.ticketStatus === '审批完毕'"
+              v-if="row.ticketStatus === '审批完毕' && row.ticketType === '瑕疵'"
               type="warning"
               link
               :loading="actionLoadingId === row.ticketId"
@@ -173,7 +173,25 @@
               开始操作
             </el-button>
             <el-button
-              v-if="row.ticketStatus === '操作中'"
+              v-if="row.ticketStatus === '审批完毕' && row.ticketType === '打款'"
+              type="warning"
+              link
+              :loading="actionLoadingId === row.ticketId"
+              @click="startPayment(row)"
+            >
+              发起打款
+            </el-button>
+            <el-button
+              v-if="row.ticketStatus === '审批完毕' && row.ticketType === '补发'"
+              type="warning"
+              link
+              :loading="actionLoadingId === row.ticketId"
+              @click="startShipment(row)"
+            >
+              发起发货
+            </el-button>
+            <el-button
+              v-if="row.ticketStatus === '操作中' && row.ticketType === '瑕疵'"
               type="success"
               link
               :loading="actionLoadingId === row.ticketId"
@@ -181,6 +199,8 @@
             >
               操作完毕
             </el-button>
+            <span v-if="row.ticketStatus === '操作中' && row.ticketType === '打款'" class="done-text">待财务打款</span>
+            <span v-if="row.ticketStatus === '操作中' && row.ticketType === '补发'" class="done-text">待物流发货</span>
             <span v-if="row.ticketStatus === '操作完毕'" class="done-text">已完结</span>
             <span v-if="row.ticketStatus === '审批中' && !isMain" class="done-text">待主账号审批</span>
           </div>
@@ -241,9 +261,12 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '../api/http'
 import { getUser } from '../api/auth'
+
+const router = useRouter()
 
 const tickets = ref([])
 const loading = ref(false)
@@ -344,6 +367,40 @@ async function doAction(row, action, label, remark) {
     await fetchTickets()
   } catch (e) {
     ElMessage.error(e?.response?.data?.message || e.message || `${label}失败`)
+  } finally {
+    actionLoadingId.value = null
+  }
+}
+
+async function startPayment(row) {
+  actionLoadingId.value = row.ticketId
+  try {
+    await http.post(`/api/tickets/${row.ticketId}/start-payment`, {})
+    ElMessage.success('已发起打款，跳转财务页')
+    await fetchTickets()
+    router.push({
+      path: '/finance',
+      query: { orderId: String(row.orderId), ticketNo: row.ticketNo },
+    })
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || e.message || '发起打款失败')
+  } finally {
+    actionLoadingId.value = null
+  }
+}
+
+async function startShipment(row) {
+  actionLoadingId.value = row.ticketId
+  try {
+    await http.post(`/api/tickets/${row.ticketId}/start-shipment`, {})
+    ElMessage.success('已发起发货，跳转物流页')
+    await fetchTickets()
+    router.push({
+      path: '/logistics',
+      query: { orderId: String(row.orderId), ticketNo: row.ticketNo },
+    })
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || e.message || '发起发货失败')
   } finally {
     actionLoadingId.value = null
   }

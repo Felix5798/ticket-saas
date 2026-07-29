@@ -4,7 +4,7 @@
   </div>
   <div v-else class="layout">
     <aside class="sidebar">
-      <div class="brand">客服工单系统</div>
+      <div class="brand">乐播ERP</div>
       <nav class="side-nav">
         <router-link
           v-for="item in menus"

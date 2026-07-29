@@ -9,4 +9,6 @@ import java.util.List;
 public interface TicketRepository extends JpaRepository<TicketEntity, Long>, JpaSpecificationExecutor<TicketEntity> {
 
     List<TicketEntity> findByOrderIdOrderByCreatedAtDesc(Long orderId);
+
+    long countByOrderIdAndTicketStatusNot(Long orderId, String ticketStatus);
 }

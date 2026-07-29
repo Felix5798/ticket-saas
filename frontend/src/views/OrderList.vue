@@ -3,7 +3,7 @@
     <div class="page-header">
       <div>
         <h1>订单列表</h1>
-        <p>多平台订单 · 可从订单创建客服工单</p>
+        <p>待付款/待发货不可开单；已发货仅补发；已签收/已完结开单进入售后中</p>
       </div>
     </div>
 
@@ -13,10 +13,12 @@
       </el-form-item>
       <el-form-item label="状态">
         <el-select v-model="query.orderStatus" clearable placeholder="全部" style="width: 120px">
+          <el-option label="待付款" value="待付款" />
           <el-option label="待发货" value="待发货" />
           <el-option label="已发货" value="已发货" />
+          <el-option label="已签收" value="已签收" />
           <el-option label="售后中" value="售后中" />
-          <el-option label="已完成" value="已完成" />
+          <el-option label="已完结" value="已完结" />
         </el-select>
       </el-form-item>
       <el-form-item label="平台">
@@ -81,7 +83,15 @@
       </el-table-column>
       <el-table-column label="操作" width="120" fixed="right">
         <template #default="{ row }">
-          <el-button type="primary" link @click="openCreate(row)">创建工单</el-button>
+          <el-button
+            v-if="canCreateTicket(row)"
+            type="primary"
+            link
+            @click="openCreate(row)"
+          >
+            创建工单
+          </el-button>
+          <span v-else class="disabled-tip">{{ createTicketTip(row) }}</span>
         </template>
       </el-table-column>
     </el-table>
@@ -99,16 +109,19 @@
       />
     </div>
 
-    <el-dialog v-model="dialogVisible" title="创建客服工单" width="760px" destroy-on-close>
+    <el-dialog v-model="dialogVisible" title="创建工单" width="760px" destroy-on-close>
       <el-form :model="form" label-width="96px">
         <el-form-item label="订单ID">
           <el-input :model-value="form.orderId" disabled />
         </el-form-item>
         <el-form-item label="工单类型" required>
           <el-select v-model="form.ticketType" placeholder="请选择" style="width: 100%" @change="syncPaymentAmount">
-            <el-option label="打款" value="打款" />
-            <el-option label="瑕疵" value="瑕疵" />
-            <el-option label="补发" value="补发" />
+            <el-option
+              v-for="opt in availableTicketTypes"
+              :key="opt"
+              :label="opt"
+              :value="opt"
+            />
           </el-select>
         </el-form-item>
         <el-form-item label="关联SKU">
@@ -215,6 +228,26 @@ const form = reactive({
 const skuRows = ref([])
 const selectedSkuMap = reactive({})
 
+const ALL_TICKET_TYPES = ['补发', '瑕疵', '打款']
+
+const availableTicketTypes = computed(() => {
+  const status = currentOrder.value?.orderStatus
+  if (status === '已发货') return ['补发']
+  if (status === '已签收' || status === '已完结' || status === '售后中') return ALL_TICKET_TYPES
+  return []
+})
+
+function canCreateTicket(row) {
+  const s = row?.orderStatus
+  return s === '已发货' || s === '已签收' || s === '已完结' || s === '售后中'
+}
+
+function createTicketTip(row) {
+  const s = row?.orderStatus
+  if (s === '待付款' || s === '待发货') return '当前状态不可开单'
+  return '不可开单'
+}
+
 function buildSkuRows(items) {
   return (items || []).map((item) => {
     const maxQuantity = Number(item.quantity || 1)
@@ -301,9 +334,13 @@ function onSizeChange() {
 }
 
 function openCreate(row) {
+  if (!canCreateTicket(row)) {
+    ElMessage.warning(createTicketTip(row))
+    return
+  }
   currentOrder.value = row
   form.orderId = row.orderId
-  form.ticketType = '瑕疵'
+  form.ticketType = row.orderStatus === '已发货' ? '补发' : '瑕疵'
   form.reason = ''
   form.remark = ''
   form.amount = null
@@ -365,10 +402,12 @@ function formatTime(v) {
 
 function statusType(status) {
   const map = {
+    待付款: 'info',
     待发货: 'warning',
     已发货: 'primary',
+    已签收: 'success',
     售后中: 'danger',
-    已完成: 'success',
+    已完结: 'success',
   }
   return map[status] || 'info'
 }
@@ -444,5 +483,10 @@ onMounted(fetchOrders)
   margin-top: 8px;
   font-size: 12px;
   color: #6b7280;
+}
+
+.disabled-tip {
+  color: #9ca3af;
+  font-size: 12px;
 }
 </style>

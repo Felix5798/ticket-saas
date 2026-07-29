@@ -1,7 +1,7 @@
 <template>
   <div class="login-page">
     <div class="login-card">
-      <h1>客服工单系统</h1>
+      <h1>乐播ERP</h1>
       <p class="sub">租户登录（主账号 / 子账号）</p>
 
       <el-form :model="form" @submit.prevent>

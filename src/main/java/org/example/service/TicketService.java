@@ -54,6 +54,13 @@ public class TicketService {
     public static final String STATUS_OPERATING = "操作中";
     public static final String STATUS_DONE = "操作完毕";
 
+    public static final String ORDER_PENDING_PAY = "待付款";
+    public static final String ORDER_PENDING_SHIP = "待发货";
+    public static final String ORDER_SHIPPED = "已发货";
+    public static final String ORDER_SIGNED = "已签收";
+    public static final String ORDER_FINISHED = "已完结";
+    public static final String ORDER_AFTERSALE = "售后中";
+
     private static final Set<String> ALLOWED_TYPES = new HashSet<String>(
             Arrays.asList("打款", "瑕疵", "补发")
     );
@@ -63,17 +70,23 @@ public class TicketService {
     private final OrderItemRepository orderItemRepository;
     private final TicketItemRepository ticketItemRepository;
     private final TicketApprovalLogRepository approvalLogRepository;
+    private final FinanceService financeService;
+    private final LogisticsService logisticsService;
 
     public TicketService(TicketRepository ticketRepository,
                          OrderRepository orderRepository,
                          OrderItemRepository orderItemRepository,
                          TicketItemRepository ticketItemRepository,
-                         TicketApprovalLogRepository approvalLogRepository) {
+                         TicketApprovalLogRepository approvalLogRepository,
+                         FinanceService financeService,
+                         LogisticsService logisticsService) {
         this.ticketRepository = ticketRepository;
         this.orderRepository = orderRepository;
         this.orderItemRepository = orderItemRepository;
         this.ticketItemRepository = ticketItemRepository;
         this.approvalLogRepository = approvalLogRepository;
+        this.financeService = financeService;
+        this.logisticsService = logisticsService;
     }
 
     @Transactional(readOnly = true)
@@ -132,6 +145,7 @@ public class TicketService {
         if (!tenantId.equals(order.getMerchantId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "无权操作其他租户的订单");
         }
+        validateTicketCreatable(order, request.getTicketType());
 
         TicketEntity entity = new TicketEntity();
         entity.setTicketNo(generateTicketNo());
@@ -191,9 +205,72 @@ public class TicketService {
         TicketActionRequest createLogReq = new TicketActionRequest();
         createLogReq.setRemark(request.getRemark());
         writeLog(saved, "创建工单", null, STATUS_CREATED, createLogReq);
+
+        applyOrderStatusOnTicketCreate(order);
+
         TicketVO vo = toVO(saved);
         attachItems(vo, itemVOs);
         return vo;
+    }
+
+    private void validateTicketCreatable(OrderEntity order, String ticketType) {
+        String status = order.getOrderStatus();
+        if (ORDER_PENDING_PAY.equals(status) || ORDER_PENDING_SHIP.equals(status)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "订单状态「" + status + "」不可创建工单");
+        }
+        if (ORDER_SHIPPED.equals(status)) {
+            if (!"补发".equals(ticketType)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "已发货订单仅可创建补发工单");
+            }
+            return;
+        }
+        if (ORDER_SIGNED.equals(status) || ORDER_FINISHED.equals(status) || ORDER_AFTERSALE.equals(status)) {
+            return;
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "订单状态「" + status + "」不可创建工单");
+    }
+
+    private void applyOrderStatusOnTicketCreate(OrderEntity order) {
+        String status = order.getOrderStatus();
+        // 已发货开补发：订单状态不变
+        if (ORDER_SHIPPED.equals(status)) {
+            return;
+        }
+        // 已签收/已完结开单：进入售后中，并记录原状态
+        if (ORDER_SIGNED.equals(status) || ORDER_FINISHED.equals(status)) {
+            order.setPreAftersaleStatus(status);
+            order.setOrderStatus(ORDER_AFTERSALE);
+            orderRepository.save(order);
+            return;
+        }
+        // 售后中：保持不变
+    }
+
+    /**
+     * 该订单下无进行中工单时，从售后中恢复到进入售前状态。
+     */
+    private void restoreOrderIfNoOpenTickets(Long orderId) {
+        if (orderId == null) {
+            return;
+        }
+        long openCount = ticketRepository.countByOrderIdAndTicketStatusNot(orderId, STATUS_DONE);
+        if (openCount > 0) {
+            return;
+        }
+        OrderEntity order = orderRepository.findById(orderId).orElse(null);
+        if (order == null || !ORDER_AFTERSALE.equals(order.getOrderStatus())) {
+            return;
+        }
+        String restore = order.getPreAftersaleStatus();
+        if (!StringUtils.hasText(restore)) {
+            restore = ORDER_SIGNED;
+        }
+        order.setOrderStatus(restore);
+        order.setPreAftersaleStatus(null);
+        orderRepository.save(order);
     }
 
     private void attachItems(TicketVO vo, List<TicketItemVO> items) {
@@ -339,6 +416,9 @@ public class TicketService {
     public TicketVO startOperation(Long ticketId, TicketActionRequest request) {
         TicketEntity ticket = getAccessibleTicket(ticketId);
         assertStatus(ticket, STATUS_APPROVED, "仅「审批完毕」工单可开始操作");
+        if (!"瑕疵".equals(ticket.getTicketType())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "仅瑕疵工单可手动开始操作，打款请发起打款，补发请发起发货");
+        }
         String from = ticket.getTicketStatus();
         ticket.setTicketStatus(STATUS_OPERATING);
         ticket.setHandlerName(UserContext.getCurrentUser().getDisplayName());
@@ -352,12 +432,76 @@ public class TicketService {
     public TicketVO completeOperation(Long ticketId, TicketActionRequest request) {
         TicketEntity ticket = getAccessibleTicket(ticketId);
         assertStatus(ticket, STATUS_OPERATING, "仅「操作中」工单可操作完毕");
+        if (!"瑕疵".equals(ticket.getTicketType())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "仅瑕疵工单可手动操作完毕");
+        }
         String from = ticket.getTicketStatus();
         ticket.setTicketStatus(STATUS_DONE);
         appendRemark(ticket, request, "操作完毕");
         TicketEntity saved = ticketRepository.save(ticket);
         writeLog(saved, "操作完毕", from, STATUS_DONE, request);
+        restoreOrderIfNoOpenTickets(saved.getOrderId());
         return toVO(saved);
+    }
+
+    @Transactional
+    public TicketVO startPayment(Long ticketId, TicketActionRequest request) {
+        TicketEntity ticket = getAccessibleTicket(ticketId);
+        assertStatus(ticket, STATUS_APPROVED, "仅「审批完毕」工单可发起打款");
+        if (!"打款".equals(ticket.getTicketType())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "仅打款工单可发起打款");
+        }
+        String from = ticket.getTicketStatus();
+        ticket.setTicketStatus(STATUS_OPERATING);
+        ticket.setHandlerName(UserContext.getCurrentUser().getDisplayName());
+        appendRemark(ticket, request, "发起打款");
+        TicketEntity saved = ticketRepository.save(ticket);
+        financeService.createPendingFromTicket(saved);
+        writeLog(saved, "发起打款", from, STATUS_OPERATING, request);
+        return toVO(saved);
+    }
+
+    @Transactional
+    public TicketVO startShipment(Long ticketId, TicketActionRequest request) {
+        TicketEntity ticket = getAccessibleTicket(ticketId);
+        assertStatus(ticket, STATUS_APPROVED, "仅「审批完毕」工单可发起发货");
+        if (!"补发".equals(ticket.getTicketType())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "仅补发工单可发起发货");
+        }
+        String from = ticket.getTicketStatus();
+        ticket.setTicketStatus(STATUS_OPERATING);
+        ticket.setHandlerName(UserContext.getCurrentUser().getDisplayName());
+        appendRemark(ticket, request, "发起发货");
+        TicketEntity saved = ticketRepository.save(ticket);
+        logisticsService.createPendingFromTicket(saved);
+        writeLog(saved, "发起发货", from, STATUS_OPERATING, request);
+        return toVO(saved);
+    }
+
+    /**
+     * 财务打款成功 / 物流发货成功后回写工单为操作完毕。
+     */
+    @Transactional
+    public void completeByExternal(Long ticketId, String actionRemark) {
+        TicketEntity ticket = ticketRepository.findById(ticketId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "工单不存在"));
+        if (STATUS_DONE.equals(ticket.getTicketStatus())) {
+            return;
+        }
+        if (!STATUS_OPERATING.equals(ticket.getTicketStatus()) && !STATUS_APPROVED.equals(ticket.getTicketStatus())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "工单当前状态不可完结：" + ticket.getTicketStatus());
+        }
+        String from = ticket.getTicketStatus();
+        ticket.setTicketStatus(STATUS_DONE);
+        if (StringUtils.hasText(actionRemark)) {
+            String old = ticket.getRemark();
+            ticket.setRemark(StringUtils.hasText(old) ? old + "；" + actionRemark : actionRemark);
+        }
+        TicketEntity saved = ticketRepository.save(ticket);
+        TicketActionRequest logReq = new TicketActionRequest();
+        logReq.setRemark(actionRemark);
+        writeLog(saved, "工单完结", from, STATUS_DONE, logReq);
+        restoreOrderIfNoOpenTickets(saved.getOrderId());
     }
 
     private void writeLog(TicketEntity ticket, String action, String fromStatus, String toStatus,

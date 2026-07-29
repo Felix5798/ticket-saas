@@ -142,6 +142,7 @@ public class OrderService {
         vo.setPlatformName(entity.getPlatformName());
         vo.setOrderedAt(entity.getOrderedAt());
         vo.setOrderStatus(entity.getOrderStatus());
+        vo.setPreAftersaleStatus(entity.getPreAftersaleStatus());
         vo.setReason(entity.getReason());
         vo.setRemark(entity.getRemark());
         vo.setShippingFee(entity.getShippingFee());

@@ -20,6 +20,7 @@ public class OrderVO {
     private String platformName;
     private LocalDateTime orderedAt;
     private String orderStatus;
+    private String preAftersaleStatus;
     private String reason;
     private String remark;
     private BigDecimal shippingFee;
@@ -127,6 +128,14 @@ public class OrderVO {
 
     public void setOrderStatus(String orderStatus) {
         this.orderStatus = orderStatus;
+    }
+
+    public String getPreAftersaleStatus() {
+        return preAftersaleStatus;
+    }
+
+    public void setPreAftersaleStatus(String preAftersaleStatus) {
+        this.preAftersaleStatus = preAftersaleStatus;
     }
 
     public String getReason() {

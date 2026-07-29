@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-重建演示数据：100 条订单 + 明细 + 8 条工单
+重建演示数据：130 条订单 + 明细 + 8 条工单
 使用短事务 + DELETE（避免 TRUNCATE 元数据锁把远端库卡死）
 """
+# 订单状态偏可建工单：已发货/已签收/已完结 占多数
 from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -45,14 +46,14 @@ SKUS = [
 ]
 
 TICKET_ORDERS = {
-    10001: ("售后中", "瑕疵申请中"),
-    10002: ("售后中", "瑕疵审批中"),
-    10003: ("售后中", "少发补发中"),
-    10004: ("售后中", "赔付审批中"),
-    10005: ("已完成", "打款已完结"),
-    10006: ("已完成", "赔付已完成"),
-    10007: ("售后中", "瑕疵待操作"),
-    10008: ("售后中", "补发操作中"),
+    10001: ("售后中", "瑕疵申请中", "已签收"),
+    10002: ("售后中", "瑕疵审批中", "已签收"),
+    10003: ("已发货", "少发补发中", None),
+    10004: ("售后中", "赔付审批中", "已签收"),
+    10005: ("已完结", "打款已完结", None),
+    10006: ("已完结", "赔付已完成", None),
+    10007: ("售后中", "瑕疵待操作", "已签收"),
+    10008: ("售后中", "补发操作中", "已签收"),
 }
 
 TICKETS_DEF = [
@@ -84,6 +85,8 @@ def clear_demo_tables(conn):
     # DELETE 比 TRUNCATE 更不容易长时间抢 metadata lock
     for table in (
         "ticket_approval_logs",
+        "finance_records",
+        "logistics_shipments",
         "ticket_items",
         "tickets",
         "order_items",
@@ -137,9 +140,9 @@ def main():
 
     # 分批提交订单，降低长事务风险
     batch = []
-    for i in range(1, 101):
+    for i in range(1, 131):
         batch.append(i)
-        if len(batch) < 20 and i < 100:
+        if len(batch) < 20 and i < 130:
             continue
         with engine.begin() as conn:
             for n in batch:
@@ -152,18 +155,24 @@ def main():
                 ordered_at = base_time + timedelta(hours=n * 5, minutes=(n * 7) % 60)
 
                 if order_id in TICKET_ORDERS:
-                    order_status, remark = TICKET_ORDERS[order_id]
+                    order_status, remark, pre_aftersale = TICKET_ORDERS[order_id]
                     reason = remark
                 else:
+                    # 约 85% 可建工单：待付款/待发货各约 7.5%，其余为已发货/已签收/已完结
                     r = (n * 37) % 100
-                    if r < 30:
+                    if r < 8:
+                        order_status = "待付款"
+                    elif r < 15:
                         order_status = "待发货"
-                    elif r < 70:
+                    elif r < 40:
                         order_status = "已发货"
+                    elif r < 70:
+                        order_status = "已签收"
                     else:
-                        order_status = "已完成"
+                        order_status = "已完结"
                     reason = None
                     remark = None
+                    pre_aftersale = None
 
                 n_items = 1 + (n % 3)
                 chosen = [SKUS[(n + j) % len(SKUS)] for j in range(n_items)]
@@ -186,12 +195,12 @@ def main():
                             order_id, amount, buyer_name, buyer_mobile, buyer_address,
                             merchant_id, merchant_name, shop_id, shop_name,
                             platform_id, platform_name,
-                            ordered_at, order_status, reason, remark, shipping_fee
+                            ordered_at, order_status, pre_aftersale_status, reason, remark, shipping_fee
                         ) VALUES (
                             :order_id, :amount, :buyer_name, :buyer_mobile, :buyer_address,
                             :merchant_id, :merchant_name, :shop_id, :shop_name,
                             :platform_id, :platform_name,
-                            :ordered_at, :order_status, :reason, :remark, :shipping_fee
+                            :ordered_at, :order_status, :pre_aftersale_status, :reason, :remark, :shipping_fee
                         )
                         """
                     ),
@@ -209,6 +218,7 @@ def main():
                         platform_name=platform_name,
                         ordered_at=ordered_at,
                         order_status=order_status,
+                        pre_aftersale_status=pre_aftersale,
                         reason=reason,
                         remark=remark,
                         shipping_fee=shipping,

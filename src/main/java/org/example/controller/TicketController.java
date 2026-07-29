@@ -77,4 +77,16 @@ public class TicketController {
                                       @RequestBody(required = false) TicketActionRequest request) {
         return ticketService.completeOperation(ticketId, request);
     }
+
+    @PostMapping("/{ticketId}/start-payment")
+    public TicketVO startPayment(@PathVariable Long ticketId,
+                                 @RequestBody(required = false) TicketActionRequest request) {
+        return ticketService.startPayment(ticketId, request);
+    }
+
+    @PostMapping("/{ticketId}/start-shipment")
+    public TicketVO startShipment(@PathVariable Long ticketId,
+                                  @RequestBody(required = false) TicketActionRequest request) {
+        return ticketService.startShipment(ticketId, request);
+    }
 }

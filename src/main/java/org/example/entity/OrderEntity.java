@@ -51,6 +51,9 @@ public class OrderEntity {
     @Column(name = "order_status", nullable = false, length = 32)
     private String orderStatus;
 
+    @Column(name = "pre_aftersale_status", length = 32)
+    private String preAftersaleStatus;
+
     @Column(length = 255)
     private String reason;
 
@@ -171,6 +174,14 @@ public class OrderEntity {
 
     public void setOrderStatus(String orderStatus) {
         this.orderStatus = orderStatus;
+    }
+
+    public String getPreAftersaleStatus() {
+        return preAftersaleStatus;
+    }
+
+    public void setPreAftersaleStatus(String preAftersaleStatus) {
+        this.preAftersaleStatus = preAftersaleStatus;
     }
 
     public String getReason() {

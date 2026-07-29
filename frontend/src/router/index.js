@@ -2,7 +2,8 @@ import { createRouter, createWebHistory } from 'vue-router'
 import OrderList from '../views/OrderList.vue'
 import TicketList from '../views/TicketList.vue'
 import Login from '../views/Login.vue'
-import PlaceholderPage from '../views/PlaceholderPage.vue'
+import FinanceList from '../views/FinanceList.vue'
+import LogisticsList from '../views/LogisticsList.vue'
 import { isLoggedIn } from '../api/auth'
 
 const routes = [
@@ -10,18 +11,8 @@ const routes = [
   { path: '/', redirect: '/orders' },
   { path: '/orders', name: 'orders', component: OrderList },
   { path: '/tickets', name: 'tickets', component: TicketList },
-  {
-    path: '/logistics',
-    name: 'logistics',
-    component: PlaceholderPage,
-    props: { title: '物流' },
-  },
-  {
-    path: '/finance',
-    name: 'finance',
-    component: PlaceholderPage,
-    props: { title: '财务' },
-  },
+  { path: '/logistics', name: 'logistics', component: LogisticsList },
+  { path: '/finance', name: 'finance', component: FinanceList },
 ]
 
 const router = createRouter({
