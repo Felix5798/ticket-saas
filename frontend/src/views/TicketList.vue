@@ -3,7 +3,7 @@
     <div class="page-header">
       <div>
         <h1>工单列表</h1>
-        <p>打款 / 瑕疵 / 补发 / 退货 · 客服处理队列</p>
+        <p>主账号可看本租户全部工单并审批；子账号仅看自己的工单且不可审批</p>
       </div>
     </div>
 
@@ -16,10 +16,11 @@
       </el-form-item>
       <el-form-item label="状态">
         <el-select v-model="query.ticketStatus" clearable placeholder="全部" style="width: 120px">
-          <el-option label="待处理" value="待处理" />
-          <el-option label="处理中" value="处理中" />
-          <el-option label="已完成" value="已完成" />
-          <el-option label="已关闭" value="已关闭" />
+          <el-option label="已创建" value="已创建" />
+          <el-option label="审批中" value="审批中" />
+          <el-option label="审批完毕" value="审批完毕" />
+          <el-option label="操作中" value="操作中" />
+          <el-option label="操作完毕" value="操作完毕" />
         </el-select>
       </el-form-item>
       <el-form-item label="平台">
@@ -43,7 +44,7 @@
 
     <el-table v-loading="loading" :data="tickets" stripe border style="width: 100%">
       <el-table-column prop="ticketId" label="工单ID" width="90" />
-      <el-table-column prop="ticketNo" label="工单号" min-width="170" />
+      <el-table-column prop="ticketNo" label="工单号" min-width="160" />
       <el-table-column prop="ticketType" label="类型" width="90">
         <template #default="{ row }">
           <el-tag :type="typeTag(row.ticketType)" size="small">{{ row.ticketType }}</el-tag>
@@ -56,12 +57,7 @@
       </el-table-column>
       <el-table-column prop="orderId" label="订单ID" width="110">
         <template #default="{ row }">
-          <el-popover
-            placement="right"
-            :width="420"
-            trigger="hover"
-            @show="loadOrderDetail(row.orderId)"
-          >
+          <el-popover placement="right" :width="420" trigger="hover" @show="loadOrderDetail(row.orderId)">
             <template #reference>
               <span class="order-id-link">{{ row.orderId }}</span>
             </template>
@@ -69,21 +65,12 @@
               <template v-if="orderDetailMap[row.orderId]">
                 <div class="detail-title">订单详情 #{{ orderDetailMap[row.orderId].orderId }}</div>
                 <div class="detail-row"><span>金额</span><b>¥{{ formatMoney(orderDetailMap[row.orderId].amount) }}</b></div>
-                <div class="detail-row"><span>运费</span><b>¥{{ formatMoney(orderDetailMap[row.orderId].shippingFee) }}</b></div>
                 <div class="detail-row"><span>买家</span><b>{{ orderDetailMap[row.orderId].buyerName || '-' }}</b></div>
-                <div class="detail-row"><span>手机号</span><b>{{ orderDetailMap[row.orderId].buyerMobile || '-' }}</b></div>
-                <div class="detail-row"><span>地址</span><b class="wrap">{{ orderDetailMap[row.orderId].buyerAddress || '-' }}</b></div>
-                <div class="detail-row"><span>平台</span><b>{{ orderDetailMap[row.orderId].platformName || '-' }}</b></div>
-                <div class="detail-row"><span>店铺ID</span><b>{{ orderDetailMap[row.orderId].shopId || '-' }}</b></div>
                 <div class="detail-row"><span>店铺</span><b>{{ orderDetailMap[row.orderId].shopName || '-' }}</b></div>
-                <div class="detail-row"><span>状态</span><b>{{ orderDetailMap[row.orderId].orderStatus || '-' }}</b></div>
-                <div class="detail-row"><span>下单时间</span><b>{{ formatTime(orderDetailMap[row.orderId].orderedAt) }}</b></div>
-                <div v-if="orderDetailMap[row.orderId].reason" class="detail-row"><span>原因</span><b class="wrap">{{ orderDetailMap[row.orderId].reason }}</b></div>
-                <div v-if="orderDetailMap[row.orderId].remark" class="detail-row"><span>备注</span><b class="wrap">{{ orderDetailMap[row.orderId].remark }}</b></div>
                 <div class="detail-sku-title">SKU 列表</div>
                 <ul class="sku-list">
                   <li v-for="item in orderDetailMap[row.orderId].items || []" :key="item.orderItemId">
-                    {{ item.skuName }}（{{ item.skuId }}）× {{ item.quantity }} · ¥{{ formatMoney(item.unitPrice) }}
+                    {{ item.skuName }}（{{ item.skuId }}）× {{ item.quantity }}
                   </li>
                   <li v-if="!(orderDetailMap[row.orderId].items || []).length" class="empty">暂无明细</li>
                 </ul>
@@ -95,19 +82,78 @@
         </template>
       </el-table-column>
       <el-table-column prop="platformName" label="平台" width="90" />
-      <el-table-column prop="shopId" label="店铺ID" width="100" />
-      <el-table-column prop="shopName" label="店铺名称" min-width="160" />
+      <el-table-column prop="shopName" label="店铺名称" min-width="140" />
       <el-table-column prop="amount" label="金额" width="100">
         <template #default="{ row }">
           {{ row.amount == null ? '-' : `¥${formatMoney(row.amount)}` }}
         </template>
       </el-table-column>
-      <el-table-column prop="reason" label="原因" min-width="140" show-overflow-tooltip />
+      <el-table-column prop="reason" label="原因" min-width="120" show-overflow-tooltip />
       <el-table-column prop="handlerName" label="处理人" width="100">
         <template #default="{ row }">{{ row.handlerName || '-' }}</template>
       </el-table-column>
-      <el-table-column prop="createdAt" label="创建时间" min-width="170">
+      <el-table-column prop="creatorName" label="创建人" width="100">
+        <template #default="{ row }">{{ row.creatorName || '-' }}</template>
+      </el-table-column>
+      <el-table-column prop="createdAt" label="创建时间" min-width="160">
         <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+      </el-table-column>
+      <el-table-column prop="updatedAt" label="更新时间" min-width="160">
+        <template #default="{ row }">{{ formatTime(row.updatedAt) }}</template>
+      </el-table-column>
+      <el-table-column label="流程操作" width="260" fixed="right">
+        <template #default="{ row }">
+          <div class="actions">
+            <el-button type="primary" link @click="openTimeline(row)">审批时间线</el-button>
+            <el-button
+              v-if="row.ticketStatus === '已创建'"
+              type="primary"
+              link
+              :loading="actionLoadingId === row.ticketId"
+              @click="doAction(row, 'submit-approval', '发起审批')"
+            >
+              发起审批
+            </el-button>
+            <template v-if="row.ticketStatus === '审批中' && isMain">
+              <el-button
+                type="success"
+                link
+                :loading="actionLoadingId === row.ticketId"
+                @click="doAction(row, 'approve', '审批通过')"
+              >
+                审批通过
+              </el-button>
+              <el-button
+                type="danger"
+                link
+                :loading="actionLoadingId === row.ticketId"
+                @click="doReject(row)"
+              >
+                驳回
+              </el-button>
+            </template>
+            <el-button
+              v-if="row.ticketStatus === '审批完毕'"
+              type="warning"
+              link
+              :loading="actionLoadingId === row.ticketId"
+              @click="doAction(row, 'start-operation', '开始操作')"
+            >
+              开始操作
+            </el-button>
+            <el-button
+              v-if="row.ticketStatus === '操作中'"
+              type="success"
+              link
+              :loading="actionLoadingId === row.ticketId"
+              @click="doAction(row, 'complete-operation', '操作完毕')"
+            >
+              操作完毕
+            </el-button>
+            <span v-if="row.ticketStatus === '操作完毕'" class="done-text">已完结</span>
+            <span v-if="row.ticketStatus === '审批中' && !isMain" class="done-text">待主账号审批</span>
+          </div>
+        </template>
       </el-table-column>
     </el-table>
 
@@ -123,12 +169,38 @@
         @size-change="onSizeChange"
       />
     </div>
+
+    <el-drawer v-model="timelineVisible" :title="timelineTitle" size="420px" destroy-on-close>
+      <div v-loading="timelineLoading" class="timeline-wrap">
+        <el-timeline v-if="timelineLogs.length">
+          <el-timeline-item
+            v-for="item in timelineLogs"
+            :key="item.logId"
+            :timestamp="formatTime(item.createdAt)"
+            placement="top"
+          >
+            <div class="tl-action">{{ item.action }}</div>
+            <div class="tl-meta">
+              {{ item.operatorName || '-' }}
+              <span v-if="item.operatorAccountType">（{{ item.operatorAccountType === 'MAIN' ? '主账号' : '子账号' }}）</span>
+            </div>
+            <div class="tl-status">
+              {{ item.fromStatus || '—' }} → {{ item.toStatus }}
+            </div>
+            <div v-if="item.remark" class="tl-remark">备注：{{ item.remark }}</div>
+          </el-timeline-item>
+        </el-timeline>
+        <el-empty v-else description="暂无审批记录" />
+      </div>
+    </el-drawer>
   </div>
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
-import axios from 'axios'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import http from '../api/http'
+import { getUser } from '../api/auth'
 
 const tickets = ref([])
 const loading = ref(false)
@@ -136,6 +208,11 @@ const error = ref('')
 const page = ref(1)
 const size = ref(10)
 const total = ref(0)
+const actionLoadingId = ref(null)
+const timelineVisible = ref(false)
+const timelineLoading = ref(false)
+const timelineLogs = ref([])
+const timelineTitle = ref('审批时间线')
 
 const orderDetailMap = reactive({})
 const detailLoadingMap = reactive({})
@@ -149,11 +226,28 @@ const query = reactive({
   shopKeyword: '',
 })
 
+const isMain = computed(() => getUser()?.accountType === 'MAIN')
+
+async function openTimeline(row) {
+  timelineTitle.value = `审批时间线 · ${row.ticketNo || row.ticketId}`
+  timelineVisible.value = true
+  timelineLoading.value = true
+  timelineLogs.value = []
+  try {
+    const { data } = await http.get(`/api/tickets/${row.ticketId}/approval-logs`)
+    timelineLogs.value = data || []
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || e.message || '加载时间线失败')
+  } finally {
+    timelineLoading.value = false
+  }
+}
+
 async function fetchTickets() {
   loading.value = true
   error.value = ''
   try {
-    const { data } = await axios.get('/api/tickets', {
+    const { data } = await http.get('/api/tickets', {
       params: {
         ticketNo: query.ticketNo || undefined,
         orderId: query.orderId || undefined,
@@ -173,12 +267,38 @@ async function fetchTickets() {
   }
 }
 
+async function doAction(row, action, label, remark) {
+  actionLoadingId.value = row.ticketId
+  try {
+    await http.post(`/api/tickets/${row.ticketId}/${action}`, { remark: remark || undefined })
+    ElMessage.success(`${label}成功`)
+    await fetchTickets()
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || e.message || `${label}失败`)
+  } finally {
+    actionLoadingId.value = null
+  }
+}
+
+async function doReject(row) {
+  try {
+    const { value } = await ElMessageBox.prompt('请输入驳回原因（可选）', '审批驳回', {
+      confirmButtonText: '确认驳回',
+      cancelButtonText: '取消',
+      inputPlaceholder: '驳回原因',
+    })
+    await doAction(row, 'reject', '审批驳回', value)
+  } catch (e) {
+    // cancel
+  }
+}
+
 async function loadOrderDetail(orderId) {
   if (orderDetailMap[orderId] || detailLoadingMap[orderId]) return
   detailLoadingMap[orderId] = true
   detailErrorMap[orderId] = ''
   try {
-    const { data } = await axios.get(`/api/orders/${orderId}`)
+    const { data } = await http.get(`/api/orders/${orderId}`)
     orderDetailMap[orderId] = data
   } catch (e) {
     detailErrorMap[orderId] = e?.response?.data?.message || e.message || '加载订单详情失败'
@@ -228,10 +348,11 @@ function typeTag(type) {
 
 function statusTag(status) {
   const map = {
-    待处理: 'warning',
-    处理中: 'primary',
-    已完成: 'success',
-    已关闭: 'info',
+    已创建: 'info',
+    审批中: 'warning',
+    审批完毕: 'primary',
+    操作中: 'warning',
+    操作完毕: 'success',
   }
   return map[status] || 'info'
 }
@@ -274,6 +395,41 @@ onMounted(fetchTickets)
   margin-top: 16px;
 }
 
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.done-text {
+  color: #9ca3af;
+  font-size: 12px;
+}
+
+.timeline-wrap {
+  min-height: 160px;
+  padding: 0 8px;
+}
+
+.tl-action {
+  font-weight: 650;
+  color: #111827;
+  margin-bottom: 4px;
+}
+
+.tl-meta,
+.tl-status,
+.tl-remark {
+  font-size: 12px;
+  color: #6b7280;
+  line-height: 1.5;
+}
+
+.tl-remark {
+  margin-top: 4px;
+}
+
 .order-id-link {
   color: #2563eb;
   cursor: pointer;
@@ -304,11 +460,6 @@ onMounted(fetchTickets)
   color: #111827;
   text-align: right;
   max-width: 260px;
-}
-
-.detail-row b.wrap {
-  white-space: normal;
-  word-break: break-all;
 }
 
 .detail-sku-title {

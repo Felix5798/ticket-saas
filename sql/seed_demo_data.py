@@ -4,8 +4,8 @@
 - 保留商户字段
 - 增加店铺字段：一个商户可在多平台开多个店铺
 状态关系：
-- 工单待处理/处理中 -> 订单售后中
-- 工单已完成/已关闭 -> 订单已完成
+- 工单已创建/审批中 -> 订单售后中
+- 工单操作完毕 -> 订单已完成
 """
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -74,24 +74,24 @@ def main():
 
     ticket_orders = {
         10001: ("售后中", "退货申请中"),
-        10002: ("售后中", "瑕疵处理中"),
+        10002: ("售后中", "瑕疵审批中"),
         10003: ("售后中", "少发补发中"),
-        10004: ("售后中", "赔付处理中"),
+        10004: ("售后中", "赔付审批中"),
         10005: ("已完成", "退货已完结"),
         10006: ("已完成", "赔付已完成"),
-        10007: ("已完成", "瑕疵工单已关闭"),
-        10008: ("已完成", "补发已完成"),
+        10007: ("售后中", "瑕疵待操作"),
+        10008: ("售后中", "补发操作中"),
     }
 
     tickets_def = [
-        (10001, "退货", "待处理", "尺码不合适", "待买家寄回", 199.00, None),
-        (10002, "瑕疵", "处理中", "衣领有线头/轻微污渍", "质检确认中", None, "客服小王"),
-        (10003, "补发", "待处理", "少发一件配件", "待仓库出库", None, None),
-        (10004, "打款", "处理中", "物流延误补偿", "财务审核中", 20.00, "客服小李"),
-        (10005, "退货", "已完成", "七天无理由退货", "已退款到原路", 168.00, "客服小王"),
-        (10006, "打款", "已完成", "质量问题赔付", "已打款到支付宝", 50.00, "客服小李"),
-        (10007, "瑕疵", "已关闭", "色差申诉", "用户撤销申诉", None, "客服小赵"),
-        (10008, "补发", "已完成", "漏发同款", "已补发并签收", None, "客服小钱"),
+        (10001, "退货", "已创建", "尺码不合适", "待买家寄回", 199.00, None),
+        (10002, "瑕疵", "审批中", "衣领有线头/轻微污渍", "质检确认中", None, "客服小王"),
+        (10003, "补发", "已创建", "少发一件配件", "待仓库出库", None, None),
+        (10004, "打款", "审批中", "物流延误补偿", "财务审核中", 20.00, "客服小李"),
+        (10005, "退货", "操作完毕", "七天无理由退货", "已退款到原路", 168.00, "客服小王"),
+        (10006, "打款", "操作完毕", "质量问题赔付", "已打款到支付宝", 50.00, "客服小李"),
+        (10007, "瑕疵", "审批完毕", "色差申诉", "待开始操作", None, "客服小赵"),
+        (10008, "补发", "操作中", "漏发同款", "仓库补发中", None, "客服小钱"),
     ]
 
     with engine.begin() as conn:
@@ -216,12 +216,12 @@ def main():
                 text(
                     """
                     INSERT INTO tickets (
-                        ticket_id, ticket_no, order_id, order_item_id, ticket_type, ticket_status,
+                        ticket_id, ticket_no, tenant_id, order_id, order_item_id, ticket_type, ticket_status,
                         reason, remark, amount, handler_name,
                         merchant_id, merchant_name, shop_id, shop_name,
                         platform_id, platform_name, buyer_name
                     ) VALUES (
-                        :ticket_id, :ticket_no, :order_id, :order_item_id, :ticket_type, :ticket_status,
+                        :ticket_id, :ticket_no, :tenant_id, :order_id, :order_item_id, :ticket_type, :ticket_status,
                         :reason, :remark, :amount, :handler_name,
                         :merchant_id, :merchant_name, :shop_id, :shop_name,
                         :platform_id, :platform_name, :buyer_name
@@ -231,6 +231,7 @@ def main():
                 dict(
                     ticket_id=idx,
                     ticket_no=ticket_no,
+                    tenant_id=o["merchant_id"],
                     order_id=oid,
                     order_item_id=first_item_by_order[oid],
                     ticket_type=ttype,

@@ -17,10 +17,18 @@ cp .env.example .env
 # 编辑 .env，填入你的 MySQL 信息
 ```
 
-## 页面
+## 登录说明
 
-- 订单列表 `/orders`：查单，可「创建工单」
-- 工单列表 `/tickets`：打款/瑕疵/补发/退货
+无注册，演示账号（密码均为 `123456`）：
+
+| 邮箱 | 类型 | 租户 |
+|------|------|------|
+| boss@youyicang.com | 主账号 | 优衣仓商户 |
+| staff@youyicang.com | 子账号 | 优衣仓商户 |
+| boss@chaoliu.com | 主账号 | 潮流服饰商户 |
+| staff@chaoliu.com | 子账号 | 潮流服饰商户 |
+
+创建工单时会写入当前登录用户的 `tenant_id`（`UserContext.getCurrentTenantId()`）。
 
 ## 启动
 

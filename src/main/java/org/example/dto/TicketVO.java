@@ -7,6 +7,7 @@ public class TicketVO {
 
     private Long ticketId;
     private String ticketNo;
+    private Long tenantId;
     private Long orderId;
     private Long orderItemId;
     private String ticketType;
@@ -22,8 +23,11 @@ public class TicketVO {
     private Integer platformId;
     private String platformName;
     private String buyerName;
+    private Long creatorUserId;
+    private String creatorName;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private LocalDateTime approvedAt;
 
     public Long getTicketId() {
         return ticketId;
@@ -39,6 +43,14 @@ public class TicketVO {
 
     public void setTicketNo(String ticketNo) {
         this.ticketNo = ticketNo;
+    }
+
+    public Long getTenantId() {
+        return tenantId;
+    }
+
+    public void setTenantId(Long tenantId) {
+        this.tenantId = tenantId;
     }
 
     public Long getOrderId() {
@@ -161,6 +173,22 @@ public class TicketVO {
         this.buyerName = buyerName;
     }
 
+    public Long getCreatorUserId() {
+        return creatorUserId;
+    }
+
+    public void setCreatorUserId(Long creatorUserId) {
+        this.creatorUserId = creatorUserId;
+    }
+
+    public String getCreatorName() {
+        return creatorName;
+    }
+
+    public void setCreatorName(String creatorName) {
+        this.creatorName = creatorName;
+    }
+
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
@@ -175,5 +203,13 @@ public class TicketVO {
 
     public void setUpdatedAt(LocalDateTime updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public LocalDateTime getApprovedAt() {
+        return approvedAt;
+    }
+
+    public void setApprovedAt(LocalDateTime approvedAt) {
+        this.approvedAt = approvedAt;
     }
 }

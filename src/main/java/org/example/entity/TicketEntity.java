@@ -16,6 +16,15 @@ public class TicketEntity {
     @Column(name = "ticket_no", nullable = false, length = 32)
     private String ticketNo;
 
+    @Column(name = "tenant_id", nullable = false)
+    private Long tenantId;
+
+    @Column(name = "creator_user_id")
+    private Long creatorUserId;
+
+    @Column(name = "creator_name", nullable = false, length = 64)
+    private String creatorName;
+
     @Column(name = "order_id", nullable = false)
     private Long orderId;
 
@@ -67,6 +76,9 @@ public class TicketEntity {
     @Column(name = "updated_at", nullable = false, insertable = false, updatable = false)
     private LocalDateTime updatedAt;
 
+    @Column(name = "approved_at")
+    private LocalDateTime approvedAt;
+
     public Long getTicketId() {
         return ticketId;
     }
@@ -81,6 +93,30 @@ public class TicketEntity {
 
     public void setTicketNo(String ticketNo) {
         this.ticketNo = ticketNo;
+    }
+
+    public Long getTenantId() {
+        return tenantId;
+    }
+
+    public void setTenantId(Long tenantId) {
+        this.tenantId = tenantId;
+    }
+
+    public Long getCreatorUserId() {
+        return creatorUserId;
+    }
+
+    public void setCreatorUserId(Long creatorUserId) {
+        this.creatorUserId = creatorUserId;
+    }
+
+    public String getCreatorName() {
+        return creatorName;
+    }
+
+    public void setCreatorName(String creatorName) {
+        this.creatorName = creatorName;
     }
 
     public Long getOrderId() {
@@ -217,5 +253,13 @@ public class TicketEntity {
 
     public void setUpdatedAt(LocalDateTime updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public LocalDateTime getApprovedAt() {
+        return approvedAt;
+    }
+
+    public void setApprovedAt(LocalDateTime approvedAt) {
+        this.approvedAt = approvedAt;
     }
 }

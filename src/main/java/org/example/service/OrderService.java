@@ -6,6 +6,7 @@ import org.example.dto.PageResult;
 import org.example.entity.OrderEntity;
 import org.example.entity.OrderItemEntity;
 import org.example.repository.OrderRepository;
+import org.example.security.UserContext;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -39,7 +40,8 @@ public class OrderService {
         int safeSize = size < 1 ? 10 : Math.min(size, 100);
         Pageable pageable = PageRequest.of(safePage - 1, safeSize, Sort.by(Sort.Direction.DESC, "orderedAt"));
 
-        Specification<OrderEntity> spec = buildSpec(orderId, orderStatus, platformName, shopName);
+        Specification<OrderEntity> spec = buildSpec(
+                UserContext.getCurrentTenantId(), orderId, orderStatus, platformName, shopName);
         Page<OrderEntity> result = orderRepository.findAll(spec, pageable);
 
         List<Long> ids = new ArrayList<Long>();
@@ -67,10 +69,13 @@ public class OrderService {
     public OrderVO getOrder(Long orderId) {
         OrderEntity entity = orderRepository.findByIdWithItems(orderId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "订单不存在"));
+        if (!UserContext.getCurrentTenantId().equals(entity.getMerchantId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "无权查看其他租户的订单");
+        }
         return toVO(entity);
     }
 
-    private Specification<OrderEntity> buildSpec(final String orderId, final String orderStatus,
+    private Specification<OrderEntity> buildSpec(final Long tenantId, final String orderId, final String orderStatus,
                                                  final String platformName, final String shopName) {
         return new Specification<OrderEntity>() {
             @Override
@@ -78,6 +83,8 @@ public class OrderService {
                                          javax.persistence.criteria.CriteriaQuery<?> query,
                                          javax.persistence.criteria.CriteriaBuilder cb) {
                 List<Predicate> predicates = new ArrayList<Predicate>();
+                // 当前数据模型中 merchant_id 对应租户（卖家公司）
+                predicates.add(cb.equal(root.get("merchantId"), tenantId));
                 if (StringUtils.hasText(orderId)) {
                     String keyword = orderId.trim();
                     try {

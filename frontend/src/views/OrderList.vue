@@ -142,7 +142,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import axios from 'axios'
+import http from '../api/http'
 
 const router = useRouter()
 const orders = ref([])
@@ -177,7 +177,7 @@ async function fetchOrders() {
   loading.value = true
   error.value = ''
   try {
-    const { data } = await axios.get('/api/orders', {
+    const { data } = await http.get('/api/orders', {
       params: {
         orderId: query.orderId || undefined,
         orderStatus: query.orderStatus || undefined,
@@ -233,7 +233,7 @@ async function submitTicket() {
   }
   submitting.value = true
   try {
-    await axios.post('/api/tickets', {
+    await http.post('/api/tickets', {
       orderId: form.orderId,
       orderItemId: form.orderItemId,
       ticketType: form.ticketType,
