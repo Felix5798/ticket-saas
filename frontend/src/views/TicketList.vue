@@ -77,6 +77,7 @@
                 <div class="detail-sku-title">SKU 列表</div>
                 <ul class="sku-list">
                   <li v-for="item in orderDetailMap[row.orderId].items || []" :key="item.orderItemId">
+                    <span v-if="item.parentName">{{ item.parentName }} / </span>
                     {{ item.skuName }}（{{ item.skuId }}）× {{ item.quantity }}
                   </li>
                   <li v-if="!(orderDetailMap[row.orderId].items || []).length" class="empty">暂无明细</li>
@@ -88,11 +89,34 @@
           </el-popover>
         </template>
       </el-table-column>
+      <el-table-column label="关联SKU" min-width="220">
+        <template #default="{ row }">
+          <div v-if="row.items && row.items.length" class="ticket-sku-list">
+            <div v-for="item in row.items" :key="item.ticketItemId || item.orderItemId" class="ticket-sku-item">
+              <div class="sku-main">{{ item.skuName }}</div>
+              <div class="sku-sub">
+                <span v-if="item.parentName">{{ item.parentName }} · </span>
+                {{ item.skuId }} × {{ item.quantity }}
+                <span v-if="item.amount != null"> · ¥{{ formatMoney(item.amount) }}</span>
+              </div>
+            </div>
+          </div>
+          <span v-else class="empty">-</span>
+        </template>
+      </el-table-column>
       <el-table-column prop="platformName" label="平台" width="90" />
       <el-table-column prop="shopName" label="店铺名称" min-width="140" />
-      <el-table-column prop="amount" label="金额" width="100">
+      <el-table-column label="关联SKU金额" width="120">
         <template #default="{ row }">
-          {{ row.amount == null ? '-' : `¥${formatMoney(row.amount)}` }}
+          {{ formatSkuAmount(row) }}
+        </template>
+      </el-table-column>
+      <el-table-column label="打款金额" width="110">
+        <template #default="{ row }">
+          <template v-if="row.ticketType === '打款'">
+            {{ row.amount == null ? '-' : `¥${formatMoney(row.amount)}` }}
+          </template>
+          <span v-else class="empty">-</span>
         </template>
       </el-table-column>
       <el-table-column prop="reason" label="原因" min-width="120" show-overflow-tooltip />
@@ -376,6 +400,19 @@ function formatMoney(v) {
   return Number(v || 0).toFixed(2)
 }
 
+function formatSkuAmount(row) {
+  if (row.skuAmount != null) {
+    return `¥${formatMoney(row.skuAmount)}`
+  }
+  const items = row.items || []
+  if (!items.length) return '-'
+  const total = items.reduce((sum, item) => {
+    if (item.amount != null) return sum + Number(item.amount)
+    return sum + Number(item.unitPrice || 0) * Number(item.quantity || 0)
+  }, 0)
+  return `¥${formatMoney(total)}`
+}
+
 function formatTime(v) {
   if (!v) return '-'
   return String(v).replace('T', ' ').slice(0, 19)
@@ -386,7 +423,6 @@ function typeTag(type) {
     打款: 'warning',
     瑕疵: 'danger',
     补发: 'primary',
-    退货: 'info',
   }
   return map[type] || 'info'
 }
@@ -544,6 +580,25 @@ onMounted(fetchTickets)
   color: #4b5563;
   font-size: 13px;
   line-height: 1.6;
+}
+
+.ticket-sku-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+.ticket-sku-item .sku-main {
+  font-size: 13px;
+  color: #111827;
+  line-height: 1.35;
+}
+
+.ticket-sku-item .sku-sub {
+  font-size: 12px;
+  color: #6b7280;
+  line-height: 1.3;
 }
 
 .empty {

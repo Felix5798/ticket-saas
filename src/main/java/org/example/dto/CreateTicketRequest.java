@@ -1,11 +1,15 @@
 package org.example.dto;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 
 public class CreateTicketRequest {
 
     private Long orderId;
     private Long orderItemId;
+    private List<Long> orderItemIds = new ArrayList<Long>();
+    private List<CreateTicketItemRequest> items = new ArrayList<CreateTicketItemRequest>();
     private String ticketType;
     private String reason;
     private String remark;
@@ -26,6 +30,22 @@ public class CreateTicketRequest {
 
     public void setOrderItemId(Long orderItemId) {
         this.orderItemId = orderItemId;
+    }
+
+    public List<Long> getOrderItemIds() {
+        return orderItemIds;
+    }
+
+    public void setOrderItemIds(List<Long> orderItemIds) {
+        this.orderItemIds = orderItemIds;
+    }
+
+    public List<CreateTicketItemRequest> getItems() {
+        return items;
+    }
+
+    public void setItems(List<CreateTicketItemRequest> items) {
+        this.items = items;
     }
 
     public String getTicketType() {

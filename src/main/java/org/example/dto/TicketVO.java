@@ -2,6 +2,8 @@ package org.example.dto;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 public class TicketVO {
 
@@ -10,11 +12,13 @@ public class TicketVO {
     private Long tenantId;
     private Long orderId;
     private Long orderItemId;
+    private List<TicketItemVO> items = new ArrayList<TicketItemVO>();
     private String ticketType;
     private String ticketStatus;
     private String reason;
     private String remark;
     private BigDecimal amount;
+    private BigDecimal skuAmount;
     private String handlerName;
     private Long merchantId;
     private String merchantName;
@@ -69,6 +73,14 @@ public class TicketVO {
         this.orderItemId = orderItemId;
     }
 
+    public List<TicketItemVO> getItems() {
+        return items;
+    }
+
+    public void setItems(List<TicketItemVO> items) {
+        this.items = items;
+    }
+
     public String getTicketType() {
         return ticketType;
     }
@@ -107,6 +119,14 @@ public class TicketVO {
 
     public void setAmount(BigDecimal amount) {
         this.amount = amount;
+    }
+
+    public BigDecimal getSkuAmount() {
+        return skuAmount;
+    }
+
+    public void setSkuAmount(BigDecimal skuAmount) {
+        this.skuAmount = skuAmount;
     }
 
     public String getHandlerName() {

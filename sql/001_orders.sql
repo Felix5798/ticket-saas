@@ -36,6 +36,8 @@ CREATE TABLE order_items (
     order_id            BIGINT UNSIGNED NOT NULL COMMENT '订单ID',
     sku_id              VARCHAR(64)     NOT NULL COMMENT 'SKU ID',
     sku_name            VARCHAR(255)    NOT NULL DEFAULT '' COMMENT 'SKU名称',
+    parent_id           VARCHAR(64)     NULL COMMENT '父体ID（SPU）',
+    parent_name         VARCHAR(255)    NULL COMMENT '父体名称',
     quantity            INT UNSIGNED    NOT NULL DEFAULT 1 COMMENT '数量',
     unit_price          DECIMAL(12, 2)  NOT NULL DEFAULT 0.00 COMMENT '单价',
     created_at          DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -43,6 +45,7 @@ CREATE TABLE order_items (
     PRIMARY KEY (order_item_id),
     KEY idx_order_id (order_id),
     KEY idx_sku_id (sku_id),
+    KEY idx_parent_id (parent_id),
     CONSTRAINT fk_order_items_order
         FOREIGN KEY (order_id) REFERENCES orders (order_id)
         ON DELETE CASCADE ON UPDATE CASCADE

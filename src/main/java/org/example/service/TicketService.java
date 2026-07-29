@@ -1,15 +1,21 @@
 package org.example.service;
 
+import org.example.dto.CreateTicketItemRequest;
 import org.example.dto.CreateTicketRequest;
 import org.example.dto.PageResult;
 import org.example.dto.TicketActionRequest;
 import org.example.dto.TicketApprovalLogVO;
+import org.example.dto.TicketItemVO;
 import org.example.dto.TicketVO;
 import org.example.entity.OrderEntity;
+import org.example.entity.OrderItemEntity;
 import org.example.entity.TicketApprovalLogEntity;
 import org.example.entity.TicketEntity;
+import org.example.entity.TicketItemEntity;
+import org.example.repository.OrderItemRepository;
 import org.example.repository.OrderRepository;
 import org.example.repository.TicketApprovalLogRepository;
+import org.example.repository.TicketItemRepository;
 import org.example.repository.TicketRepository;
 import org.example.security.UserContext;
 import org.springframework.data.domain.Page;
@@ -24,12 +30,18 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 import javax.persistence.criteria.Predicate;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -43,18 +55,24 @@ public class TicketService {
     public static final String STATUS_DONE = "操作完毕";
 
     private static final Set<String> ALLOWED_TYPES = new HashSet<String>(
-            Arrays.asList("打款", "瑕疵", "补发", "退货")
+            Arrays.asList("打款", "瑕疵", "补发")
     );
 
     private final TicketRepository ticketRepository;
     private final OrderRepository orderRepository;
+    private final OrderItemRepository orderItemRepository;
+    private final TicketItemRepository ticketItemRepository;
     private final TicketApprovalLogRepository approvalLogRepository;
 
     public TicketService(TicketRepository ticketRepository,
                          OrderRepository orderRepository,
+                         OrderItemRepository orderItemRepository,
+                         TicketItemRepository ticketItemRepository,
                          TicketApprovalLogRepository approvalLogRepository) {
         this.ticketRepository = ticketRepository;
         this.orderRepository = orderRepository;
+        this.orderItemRepository = orderItemRepository;
+        this.ticketItemRepository = ticketItemRepository;
         this.approvalLogRepository = approvalLogRepository;
     }
 
@@ -70,9 +88,18 @@ public class TicketService {
                 current, ticketNo, orderId, ticketStatus, platformName, shopName);
         Page<TicketEntity> result = ticketRepository.findAll(spec, pageable);
 
+        List<Long> ticketIds = new ArrayList<Long>();
+        for (TicketEntity entity : result.getContent()) {
+            ticketIds.add(entity.getTicketId());
+        }
+        Map<Long, List<TicketItemVO>> itemsMap = loadTicketItemsMap(ticketIds);
+
         List<TicketVO> list = new ArrayList<TicketVO>();
         for (TicketEntity entity : result.getContent()) {
-            list.add(toVO(entity));
+            TicketVO vo = toVO(entity);
+            List<TicketItemVO> items = itemsMap.get(entity.getTicketId());
+            attachItems(vo, items != null ? items : new ArrayList<TicketItemVO>());
+            list.add(vo);
         }
         return new PageResult<TicketVO>(list, result.getTotalElements(), safePage, safeSize);
     }
@@ -95,7 +122,7 @@ public class TicketService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "订单ID不能为空");
         }
         if (!StringUtils.hasText(request.getTicketType()) || !ALLOWED_TYPES.contains(request.getTicketType())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "工单类型无效，可选：打款/瑕疵/补发/退货");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "工单类型无效，可选：打款/瑕疵/补发");
         }
 
         UserContext.LoginUser current = UserContext.getCurrentUser();
@@ -112,12 +139,11 @@ public class TicketService {
         entity.setCreatorUserId(current.getUserId());
         entity.setCreatorName(current.getDisplayName());
         entity.setOrderId(order.getOrderId());
-        entity.setOrderItemId(request.getOrderItemId());
+        entity.setOrderItemId(null);
         entity.setTicketType(request.getTicketType());
         entity.setTicketStatus(STATUS_CREATED);
         entity.setReason(request.getReason());
         entity.setRemark(request.getRemark());
-        entity.setAmount(request.getAmount());
         entity.setHandlerName(current.getDisplayName());
         entity.setMerchantId(order.getMerchantId());
         entity.setMerchantName(order.getMerchantName());
@@ -127,11 +153,146 @@ public class TicketService {
         entity.setPlatformName(order.getPlatformName());
         entity.setBuyerName(order.getBuyerName());
 
+        List<SelectedTicketItem> selectedItems = resolveSelectedItems(request, order.getOrderId());
+        if (!selectedItems.isEmpty()) {
+            entity.setOrderItemId(selectedItems.get(0).orderItem.getOrderItemId());
+        }
+
+        BigDecimal itemsTotal = BigDecimal.ZERO;
+        for (SelectedTicketItem selected : selectedItems) {
+            itemsTotal = itemsTotal.add(selected.lineAmount());
+        }
+        if ("打款".equals(request.getTicketType())
+                && (request.getAmount() == null || request.getAmount().compareTo(BigDecimal.ZERO) <= 0)
+                && itemsTotal.compareTo(BigDecimal.ZERO) > 0) {
+            entity.setAmount(itemsTotal);
+        } else {
+            entity.setAmount(request.getAmount());
+        }
+
         TicketEntity saved = ticketRepository.save(entity);
+        List<TicketItemVO> itemVOs = new ArrayList<TicketItemVO>();
+        for (SelectedTicketItem selected : selectedItems) {
+            OrderItemEntity item = selected.orderItem;
+            TicketItemEntity link = new TicketItemEntity();
+            link.setTicketId(saved.getTicketId());
+            link.setOrderItemId(item.getOrderItemId());
+            link.setSkuId(item.getSkuId());
+            link.setSkuName(item.getSkuName());
+            link.setParentId(item.getParentId());
+            link.setParentName(item.getParentName());
+            link.setQuantity(selected.quantity);
+            link.setUnitPrice(item.getUnitPrice() == null ? BigDecimal.ZERO : item.getUnitPrice());
+            link.setAmount(selected.lineAmount());
+            TicketItemEntity savedItem = ticketItemRepository.save(link);
+            itemVOs.add(toItemVO(savedItem));
+        }
+
         TicketActionRequest createLogReq = new TicketActionRequest();
         createLogReq.setRemark(request.getRemark());
         writeLog(saved, "创建工单", null, STATUS_CREATED, createLogReq);
-        return toVO(saved);
+        TicketVO vo = toVO(saved);
+        attachItems(vo, itemVOs);
+        return vo;
+    }
+
+    private void attachItems(TicketVO vo, List<TicketItemVO> items) {
+        List<TicketItemVO> safeItems = items != null ? items : new ArrayList<TicketItemVO>();
+        vo.setItems(safeItems);
+        BigDecimal skuAmount = BigDecimal.ZERO;
+        for (TicketItemVO item : safeItems) {
+            if (item.getAmount() != null) {
+                skuAmount = skuAmount.add(item.getAmount());
+            } else if (item.getUnitPrice() != null && item.getQuantity() != null) {
+                skuAmount = skuAmount.add(
+                        item.getUnitPrice()
+                                .multiply(BigDecimal.valueOf(item.getQuantity()))
+                                .setScale(2, RoundingMode.HALF_UP));
+            }
+        }
+        vo.setSkuAmount(skuAmount);
+    }
+
+    private static class SelectedTicketItem {
+        private final OrderItemEntity orderItem;
+        private final int quantity;
+
+        private SelectedTicketItem(OrderItemEntity orderItem, int quantity) {
+            this.orderItem = orderItem;
+            this.quantity = quantity;
+        }
+
+        private BigDecimal lineAmount() {
+            BigDecimal unit = orderItem.getUnitPrice() == null ? BigDecimal.ZERO : orderItem.getUnitPrice();
+            return unit.multiply(BigDecimal.valueOf(quantity)).setScale(2, RoundingMode.HALF_UP);
+        }
+    }
+
+    private List<SelectedTicketItem> resolveSelectedItems(CreateTicketRequest request, Long orderId) {
+        Map<Long, OrderItemEntity> byId = new HashMap<Long, OrderItemEntity>();
+        for (OrderItemEntity item : orderItemRepository.findByOrderIdIn(Collections.singletonList(orderId))) {
+            byId.put(item.getOrderItemId(), item);
+        }
+
+        List<SelectedTicketItem> result = new ArrayList<SelectedTicketItem>();
+        LinkedHashSet<Long> seen = new LinkedHashSet<Long>();
+
+        if (request.getItems() != null) {
+            for (CreateTicketItemRequest reqItem : request.getItems()) {
+                if (reqItem == null || reqItem.getOrderItemId() == null) {
+                    continue;
+                }
+                Long id = reqItem.getOrderItemId();
+                if (!seen.add(id)) {
+                    continue;
+                }
+                OrderItemEntity item = byId.get(id);
+                if (item == null) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "关联明细不属于该订单：" + id);
+                }
+                int maxQty = item.getQuantity() == null ? 0 : item.getQuantity();
+                if (maxQty < 1) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "订单明细数量无效：" + id);
+                }
+                Integer qty = reqItem.getQuantity();
+                if (qty == null) {
+                    qty = maxQty;
+                }
+                if (qty < 1 || qty > maxQty) {
+                    throw new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "SKU「" + item.getSkuName() + "」数量需在 1~" + maxQty + " 之间");
+                }
+                result.add(new SelectedTicketItem(item, qty));
+            }
+        }
+
+        if (result.isEmpty()) {
+            List<Long> legacyIds = resolveOrderItemIds(request);
+            for (Long id : legacyIds) {
+                OrderItemEntity item = byId.get(id);
+                if (item == null) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "关联明细不属于该订单：" + id);
+                }
+                result.add(new SelectedTicketItem(item, item.getQuantity()));
+            }
+        }
+        return result;
+    }
+
+    private List<Long> resolveOrderItemIds(CreateTicketRequest request) {
+        LinkedHashSet<Long> ids = new LinkedHashSet<Long>();
+        if (request.getOrderItemIds() != null) {
+            for (Long id : request.getOrderItemIds()) {
+                if (id != null) {
+                    ids.add(id);
+                }
+            }
+        }
+        if (ids.isEmpty() && request.getOrderItemId() != null) {
+            ids.add(request.getOrderItemId());
+        }
+        return new ArrayList<Long>(ids);
     }
 
     @Transactional
@@ -342,6 +503,37 @@ public class TicketService {
         vo.setCreatedAt(entity.getCreatedAt());
         vo.setUpdatedAt(entity.getUpdatedAt());
         vo.setApprovedAt(entity.getApprovedAt());
+        return vo;
+    }
+
+    private Map<Long, List<TicketItemVO>> loadTicketItemsMap(List<Long> ticketIds) {
+        Map<Long, List<TicketItemVO>> map = new HashMap<Long, List<TicketItemVO>>();
+        if (ticketIds == null || ticketIds.isEmpty()) {
+            return map;
+        }
+        List<TicketItemEntity> rows = ticketItemRepository.findByTicketIdInOrderByTicketItemIdAsc(ticketIds);
+        for (TicketItemEntity row : rows) {
+            List<TicketItemVO> bucket = map.get(row.getTicketId());
+            if (bucket == null) {
+                bucket = new ArrayList<TicketItemVO>();
+                map.put(row.getTicketId(), bucket);
+            }
+            bucket.add(toItemVO(row));
+        }
+        return map;
+    }
+
+    private TicketItemVO toItemVO(TicketItemEntity entity) {
+        TicketItemVO vo = new TicketItemVO();
+        vo.setTicketItemId(entity.getTicketItemId());
+        vo.setOrderItemId(entity.getOrderItemId());
+        vo.setSkuId(entity.getSkuId());
+        vo.setSkuName(entity.getSkuName());
+        vo.setParentId(entity.getParentId());
+        vo.setParentName(entity.getParentName());
+        vo.setQuantity(entity.getQuantity());
+        vo.setUnitPrice(entity.getUnitPrice());
+        vo.setAmount(entity.getAmount());
         return vo;
     }
 

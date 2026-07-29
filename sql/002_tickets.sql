@@ -8,7 +8,7 @@ CREATE TABLE tickets (
     ticket_no           VARCHAR(32)     NOT NULL COMMENT '工单编号',
     order_id            BIGINT UNSIGNED NOT NULL COMMENT '关联订单ID',
     order_item_id       BIGINT UNSIGNED NULL COMMENT '关联订单明细ID（可选）',
-    ticket_type         VARCHAR(32)     NOT NULL COMMENT '工单类型：打款/瑕疵/补发/退货',
+    ticket_type         VARCHAR(32)     NOT NULL COMMENT '工单类型：打款/瑕疵/补发',
     ticket_status       VARCHAR(32)     NOT NULL DEFAULT '待处理' COMMENT '工单状态',
     reason              VARCHAR(255)    NULL COMMENT '原因',
     remark              VARCHAR(512)    NULL COMMENT '备注',
@@ -46,6 +46,6 @@ INSERT INTO tickets (
 (3, 'TK20260729003', 10004, 5, '打款', '已完成',
  '质量问题赔付', '已打款到支付宝', 50.00, '客服小李',
  2002, '潮流服饰专营店', 4, '视频号', '赵六'),
-(4, 'TK20260729004', 10005, 6, '退货', '待处理',
- '不想要了', '待买家寄回', 129.00, NULL,
+(4, 'TK20260729004', 10005, 6, '瑕疵', '待处理',
+ '不想要了', '待确认处理方案', 129.00, NULL,
  2001, '优衣仓旗舰店', 1, '淘宝', '陈七');

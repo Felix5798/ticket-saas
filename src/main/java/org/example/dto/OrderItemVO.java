@@ -8,6 +8,8 @@ public class OrderItemVO {
     private Long orderId;
     private String skuId;
     private String skuName;
+    private String parentId;
+    private String parentName;
     private Integer quantity;
     private BigDecimal unitPrice;
 
@@ -41,6 +43,22 @@ public class OrderItemVO {
 
     public void setSkuName(String skuName) {
         this.skuName = skuName;
+    }
+
+    public String getParentId() {
+        return parentId;
+    }
+
+    public void setParentId(String parentId) {
+        this.parentId = parentId;
+    }
+
+    public String getParentName() {
+        return parentName;
+    }
+
+    public void setParentName(String parentName) {
+        this.parentName = parentName;
     }
 
     public Integer getQuantity() {

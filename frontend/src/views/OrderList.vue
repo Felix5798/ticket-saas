@@ -45,8 +45,10 @@
             <h4>订单明细</h4>
             <el-table :data="row.items || []" size="small" border>
               <el-table-column prop="orderItemId" label="明细ID" width="100" />
-              <el-table-column prop="skuId" label="SKU ID" min-width="160" />
-              <el-table-column prop="skuName" label="SKU名称" min-width="220" />
+              <el-table-column prop="parentId" label="父体ID" min-width="120" />
+              <el-table-column prop="parentName" label="父体" min-width="140" />
+              <el-table-column prop="skuId" label="SKU ID" min-width="150" />
+              <el-table-column prop="skuName" label="SKU名称" min-width="200" />
               <el-table-column prop="quantity" label="数量" width="80" />
               <el-table-column prop="unitPrice" label="单价" width="100">
                 <template #default="{ row: item }">¥{{ formatMoney(item.unitPrice) }}</template>
@@ -97,30 +99,70 @@
       />
     </div>
 
-    <el-dialog v-model="dialogVisible" title="创建客服工单" width="520px" destroy-on-close>
+    <el-dialog v-model="dialogVisible" title="创建客服工单" width="760px" destroy-on-close>
       <el-form :model="form" label-width="96px">
         <el-form-item label="订单ID">
           <el-input :model-value="form.orderId" disabled />
         </el-form-item>
         <el-form-item label="工单类型" required>
-          <el-select v-model="form.ticketType" placeholder="请选择" style="width: 100%">
+          <el-select v-model="form.ticketType" placeholder="请选择" style="width: 100%" @change="syncPaymentAmount">
             <el-option label="打款" value="打款" />
             <el-option label="瑕疵" value="瑕疵" />
             <el-option label="补发" value="补发" />
-            <el-option label="退货" value="退货" />
           </el-select>
         </el-form-item>
-        <el-form-item label="关联明细">
-          <el-select v-model="form.orderItemId" clearable placeholder="可选" style="width: 100%">
-            <el-option
-              v-for="item in currentItems"
-              :key="item.orderItemId"
-              :label="`${item.skuName}（${item.skuId}）`"
-              :value="item.orderItemId"
-            />
-          </el-select>
+        <el-form-item label="关联SKU">
+          <div class="sku-picker">
+            <el-table
+              :data="skuRows"
+              size="small"
+              border
+              max-height="280"
+              @selection-change="onSkuSelectionChange"
+            >
+              <el-table-column type="selection" width="48" />
+              <el-table-column label="父体" min-width="110">
+                <template #default="{ row }">{{ row.parentName || '-' }}</template>
+              </el-table-column>
+              <el-table-column label="SKU" min-width="180">
+                <template #default="{ row }">
+                  <div>{{ row.skuName }}</div>
+                  <div class="sku-id">{{ row.skuId }}</div>
+                </template>
+              </el-table-column>
+              <el-table-column label="订单数量" width="90" align="center">
+                <template #default="{ row }">{{ row.maxQuantity }}</template>
+              </el-table-column>
+              <el-table-column label="单价" width="90" align="right">
+                <template #default="{ row }">¥{{ formatMoney(row.unitPrice) }}</template>
+              </el-table-column>
+              <el-table-column label="工单数量" width="130" align="center">
+                <template #default="{ row }">
+                  <el-input-number
+                    v-model="row.quantity"
+                    :min="1"
+                    :max="row.maxQuantity"
+                    :disabled="!selectedSkuMap[row.orderItemId]"
+                    size="small"
+                    controls-position="right"
+                    style="width: 110px"
+                    @change="syncPaymentAmount"
+                  />
+                </template>
+              </el-table-column>
+              <el-table-column label="金额" width="100" align="right">
+                <template #default="{ row }">
+                  ¥{{ formatMoney(row.unitPrice * (selectedSkuMap[row.orderItemId] ? row.quantity : 0)) }}
+                </template>
+              </el-table-column>
+            </el-table>
+            <div class="sku-tip">
+              勾选 SKU 后可调整数量；金额=数量×单价
+              <span v-if="form.ticketType === '打款'">；打款默认金额 ¥{{ formatMoney(selectedSkuTotal) }}</span>
+            </div>
+          </div>
         </el-form-item>
-        <el-form-item v-if="form.ticketType === '打款' || form.ticketType === '退货'" label="金额">
+        <el-form-item v-if="form.ticketType === '打款'" label="金额">
           <el-input-number v-model="form.amount" :min="0" :precision="2" style="width: 100%" />
         </el-form-item>
         <el-form-item label="原因">
@@ -164,14 +206,57 @@ const query = reactive({
 
 const form = reactive({
   orderId: null,
-  orderItemId: null,
-  ticketType: '退货',
+  ticketType: '瑕疵',
   reason: '',
   remark: '',
   amount: null,
 })
 
-const currentItems = computed(() => currentOrder.value?.items || [])
+const skuRows = ref([])
+const selectedSkuMap = reactive({})
+
+function buildSkuRows(items) {
+  return (items || []).map((item) => {
+    const maxQuantity = Number(item.quantity || 1)
+    return {
+      orderItemId: item.orderItemId,
+      skuId: item.skuId,
+      skuName: item.skuName,
+      parentId: item.parentId,
+      parentName: item.parentName,
+      unitPrice: Number(item.unitPrice || 0),
+      maxQuantity,
+      quantity: maxQuantity,
+    }
+  })
+}
+
+const selectedSkuTotal = computed(() => {
+  return skuRows.value.reduce((sum, row) => {
+    if (!selectedSkuMap[row.orderItemId]) return sum
+    return sum + Number(row.unitPrice || 0) * Number(row.quantity || 0)
+  }, 0)
+})
+
+function syncPaymentAmount() {
+  if (form.ticketType !== '打款') return
+  form.amount = Number(selectedSkuTotal.value.toFixed(2))
+}
+
+function onSkuSelectionChange(rows) {
+  Object.keys(selectedSkuMap).forEach((key) => {
+    delete selectedSkuMap[key]
+  })
+  ;(rows || []).forEach((row) => {
+    selectedSkuMap[row.orderItemId] = true
+    if (!row.quantity || row.quantity < 1) {
+      row.quantity = 1
+    } else if (row.quantity > row.maxQuantity) {
+      row.quantity = row.maxQuantity
+    }
+  })
+  syncPaymentAmount()
+}
 
 async function fetchOrders() {
   loading.value = true
@@ -218,11 +303,14 @@ function onSizeChange() {
 function openCreate(row) {
   currentOrder.value = row
   form.orderId = row.orderId
-  form.orderItemId = null
-  form.ticketType = '退货'
+  form.ticketType = '瑕疵'
   form.reason = ''
   form.remark = ''
   form.amount = null
+  Object.keys(selectedSkuMap).forEach((key) => {
+    delete selectedSkuMap[key]
+  })
+  skuRows.value = buildSkuRows(row.items || [])
   dialogVisible.value = true
 }
 
@@ -231,11 +319,26 @@ async function submitTicket() {
     ElMessage.warning('请选择工单类型')
     return
   }
+  const selected = skuRows.value.filter((row) => selectedSkuMap[row.orderItemId])
+  if (!selected.length) {
+    ElMessage.warning('请至少勾选一个关联SKU')
+    return
+  }
+  for (const row of selected) {
+    const qty = Number(row.quantity)
+    if (!Number.isInteger(qty) || qty < 1 || qty > row.maxQuantity) {
+      ElMessage.warning(`「${row.skuName}」数量需在 1~${row.maxQuantity} 之间`)
+      return
+    }
+  }
   submitting.value = true
   try {
     await http.post('/api/tickets', {
       orderId: form.orderId,
-      orderItemId: form.orderItemId,
+      items: selected.map((row) => ({
+        orderItemId: row.orderItemId,
+        quantity: Number(row.quantity),
+      })),
       ticketType: form.ticketType,
       reason: form.reason,
       remark: form.remark,
@@ -325,5 +428,21 @@ onMounted(fetchOrders)
   display: flex;
   justify-content: flex-end;
   margin-top: 16px;
+}
+
+.sku-picker {
+  width: 100%;
+}
+
+.sku-id {
+  margin-top: 2px;
+  font-size: 12px;
+  color: #9ca3af;
+}
+
+.sku-tip {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #6b7280;
 }
 </style>

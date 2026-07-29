@@ -3,30 +3,41 @@
     <router-view />
   </div>
   <div v-else class="layout">
-    <header class="topbar">
+    <aside class="sidebar">
       <div class="brand">客服工单系统</div>
-      <nav class="nav">
-        <router-link to="/orders">订单列表</router-link>
-        <router-link to="/tickets">工单列表</router-link>
+      <nav class="side-nav">
+        <router-link
+          v-for="item in menus"
+          :key="item.path"
+          :to="item.path"
+          class="nav-item"
+          :class="{ active: isActive(item.path) }"
+        >
+          <span class="nav-label">{{ item.label }}</span>
+        </router-link>
       </nav>
-      <div class="user-box">
-        <div class="user-meta">
-          <div class="name">{{ user?.displayName || user?.email }}</div>
-          <div class="tenant">
-            {{ user?.tenantName }} · {{ accountTypeLabel }} · 租户ID {{ user?.tenantId }}
+    </aside>
+
+    <div class="content">
+      <header class="topbar">
+        <div class="page-crumb">{{ currentMenuLabel }}</div>
+        <div class="user-box">
+          <div class="user-meta">
+            <div class="name">账号：{{ accountName }}</div>
+            <div class="tenant">租户：{{ tenantName }}</div>
           </div>
+          <button type="button" class="logout-btn" @click="onLogout">退出</button>
         </div>
-        <el-button size="small" @click="onLogout">退出</el-button>
-      </div>
-    </header>
-    <main class="main">
-      <router-view />
-    </main>
+      </header>
+      <main class="main">
+        <router-view />
+      </main>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import http from './api/http'
@@ -35,9 +46,40 @@ import { clearAuth, getUser } from './api/auth'
 const route = useRoute()
 const router = useRouter()
 
+const menus = [
+  { path: '/orders', label: '订单' },
+  { path: '/tickets', label: '工单' },
+  { path: '/logistics', label: '物流' },
+  { path: '/finance', label: '财务' },
+]
+
+const user = ref(getUser())
+
 const isLoginPage = computed(() => route.path === '/login')
-const user = computed(() => getUser())
-const accountTypeLabel = computed(() => (user.value?.accountType === 'MAIN' ? '主账号' : '子账号'))
+const accountName = computed(() => user.value?.displayName || user.value?.email || '-')
+const tenantName = computed(() => user.value?.tenantName || '-')
+const currentMenuLabel = computed(() => {
+  const hit = menus.find((m) => route.path === m.path || route.path.startsWith(m.path + '/'))
+  return hit?.label || ''
+})
+
+function refreshUser() {
+  user.value = getUser()
+}
+
+watch(
+  () => route.path,
+  () => {
+    if (!isLoginPage.value) {
+      refreshUser()
+    }
+  },
+  { immediate: true },
+)
+
+function isActive(path) {
+  return route.path === path || route.path.startsWith(path + '/')
+}
 
 async function onLogout() {
   try {
@@ -46,6 +88,7 @@ async function onLogout() {
     // ignore
   }
   clearAuth()
+  user.value = null
   ElMessage.success('已退出登录')
   router.replace('/login')
 }
@@ -57,67 +100,123 @@ async function onLogout() {
 }
 
 .layout {
+  display: flex;
   min-height: 100vh;
+  background: #f3f4f6;
+}
+
+.sidebar {
+  width: 220px;
+  flex-shrink: 0;
+  background: #111827;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+}
+
+.brand {
+  padding: 22px 20px 18px;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.side-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 10px;
+}
+
+.nav-item {
+  display: block;
+  padding: 11px 14px;
+  border-radius: 8px;
+  color: #9ca3af;
+  text-decoration: none;
+  font-size: 14px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.nav-item:hover {
+  color: #e5e7eb;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.nav-item.active {
+  color: #fff;
+  background: rgba(37, 99, 235, 0.9);
+}
+
+.content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .topbar {
   display: flex;
   align-items: center;
-  gap: 24px;
-  padding: 14px 28px;
-  background: #1f2a37;
-  color: #fff;
+  justify-content: space-between;
+  gap: 16px;
+  height: 56px;
+  padding: 0 24px;
+  background: #fff;
+  border-bottom: 1px solid #e5e7eb;
 }
 
-.brand {
-  font-size: 18px;
-  font-weight: 650;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-}
-
-.nav {
-  display: flex;
-  gap: 8px;
-  flex: 1;
-}
-
-.nav a {
-  color: #d1d5db;
-  text-decoration: none;
-  padding: 8px 14px;
-  border-radius: 8px;
-  font-size: 14px;
-}
-
-.nav a.router-link-active {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.12);
+.page-crumb {
+  font-size: 15px;
+  font-weight: 600;
+  color: #111827;
 }
 
 .user-box {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
 }
 
 .user-meta {
   text-align: right;
+  line-height: 1.35;
 }
 
 .name {
   font-size: 13px;
   font-weight: 600;
+  color: #111827;
 }
 
 .tenant {
   font-size: 12px;
-  color: #9ca3af;
+  color: #6b7280;
+}
+
+.logout-btn {
+  border: 1px solid #e5e7eb;
+  background: #fff;
+  color: #4b5563;
+  font-size: 13px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  line-height: 1.2;
+}
+
+.logout-btn:hover {
+  border-color: #d1d5db;
+  color: #111827;
+  background: #f9fafb;
 }
 
 .main {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 24px;
+  flex: 1;
+  padding: 20px 24px 28px;
+  max-width: 1400px;
+  width: 100%;
+  box-sizing: border-box;
 }
 </style>

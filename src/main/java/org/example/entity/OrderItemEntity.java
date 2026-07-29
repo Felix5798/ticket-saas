@@ -24,6 +24,12 @@ public class OrderItemEntity {
     @Column(name = "sku_name", nullable = false, length = 255)
     private String skuName;
 
+    @Column(name = "parent_id", length = 64)
+    private String parentId;
+
+    @Column(name = "parent_name", length = 255)
+    private String parentName;
+
     @Column(nullable = false)
     private Integer quantity;
 
@@ -71,6 +77,22 @@ public class OrderItemEntity {
 
     public void setSkuName(String skuName) {
         this.skuName = skuName;
+    }
+
+    public String getParentId() {
+        return parentId;
+    }
+
+    public void setParentId(String parentId) {
+        this.parentId = parentId;
+    }
+
+    public String getParentName() {
+        return parentName;
+    }
+
+    public void setParentName(String parentName) {
+        this.parentName = parentName;
     }
 
     public Integer getQuantity() {

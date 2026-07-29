@@ -154,6 +154,8 @@ public class OrderService {
                 itemVO.setOrderId(item.getOrderId());
                 itemVO.setSkuId(item.getSkuId());
                 itemVO.setSkuName(item.getSkuName());
+                itemVO.setParentId(item.getParentId());
+                itemVO.setParentName(item.getParentName());
                 itemVO.setQuantity(item.getQuantity());
                 itemVO.setUnitPrice(item.getUnitPrice());
                 items.add(itemVO);
